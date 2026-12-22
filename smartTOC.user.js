@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Smart TOC
 // @namespace    http://tampermonkey.net/
-// @version      0.1
+// @version      0.1.1
 // @description  Webpage outliner
 // @author       twio142
 // @match        http://*/*
@@ -12,6 +12,7 @@
 // @updateURL    https://raw.githubusercontent.com/twio142/userscripts/refs/heads/main/smartTOC.user.js
 // @downloadURL  https://raw.githubusercontent.com/twio142/userscripts/refs/heads/main/smartTOC.user.js
 // ==/UserScript==
+/* eslint-disable no-debugger */
 
 (function () {
   'use strict';
@@ -281,7 +282,7 @@
       const anchor = dom.id
         || toArray(dom.querySelectorAll('a'))
           .map((a) => {
-            let href = a.getAttribute('href') || '';
+            const href = a.getAttribute('href') || '';
             return href.startsWith('#') ? href.substr(1) : a.id;
           })
           .filter(Boolean)[0];
@@ -309,7 +310,7 @@
     let iframes = [];
     try {
       iframes = [].slice.apply(wnd.document.getElementsByTagName('iframe'));
-    } catch (error) {
+    } catch {
       // ignore
     }
     return iframes.reduce((prev, curIframe) => {
@@ -387,7 +388,7 @@
     static combine(streams) {
       const cached = streams.map(stream$ => stream$());
       const allHasValue = () => cached.every(elem => typeof elem !== 'undefined');
-      const combined$ = Stream(allHasValue() ? cached : undefined, `combine(${streams.map(s => s.displayName).join(',')})`);
+      const combined$ = StreamClass.create(allHasValue() ? cached : undefined, `combine(${streams.map(s => s.displayName).join(',')})`);
       streams.forEach((stream, i) => {
         stream.dependents.push({
           updateDependent(val) {
@@ -405,7 +406,7 @@
     }
 
     static merge(streams) {
-      const merged$ = Stream(undefined, `merge(${streams.map(s => s.displayName).join(',')})`);
+      const merged$ = StreamClass.create(undefined, `merge(${streams.map(s => s.displayName).join(',')})`);
       streams.forEach((stream$) => {
         stream$.subscribe(val => merged$(val));
       });
@@ -413,7 +414,7 @@
     }
 
     static flatten(highOrderStream) {
-      const $flattened = Stream(undefined, `flatten(${highOrderStream.displayName})`);
+      const $flattened = StreamClass.create(undefined, `flatten(${highOrderStream.displayName})`);
       highOrderStream.unique().subscribe((stream) => {
         stream.subscribe((value) => {
           $flattened(value);
@@ -423,8 +424,8 @@
     }
 
     static fromInterval(interval, callback) {
-      const interval$ = Stream(undefined, `interval(${interval})`);
-      const timer = setInterval(() => interval$(null), interval);
+      const interval$ = StreamClass.create(undefined, `interval(${interval})`);
+      const timer = setInterval(interval$, interval, null);
       if (callback) {
         callback(() => clearInterval(timer));
       }
@@ -432,9 +433,9 @@
     }
 
     static fromEvent(elem, type, callback) {
-      const event$ = Stream(undefined, `event(${type})`);
+      const event$ = StreamClass.create(undefined, `event(${type})`);
       const listener = (payload) => {
-        event$(payload == null ? null : payload);
+        event$(payload ?? null);
       };
       elem.addEventListener(type, listener);
       if (callback) {
@@ -444,8 +445,8 @@
     }
 
     startsWith(value) {
-      const start$ = Stream(value);
-      return Stream.merge([start$, this]);
+      const start$ = StreamClass.create(value);
+      return StreamClass.merge([start$, this]);
     }
 
     subscribe(listener, emitCurrent = true) {
@@ -463,7 +464,7 @@
     }
 
     map(mapper) {
-      const $mapped = Stream(typeof this.value === 'undefined' ? undefined : mapper(this.value), `map(${this.displayName})`);
+      const $mapped = StreamClass.create(typeof this.value === 'undefined' ? undefined : mapper(this.value), `map(${this.displayName})`);
       this.subscribe((val) => {
         $mapped(mapper(val));
       });
@@ -471,7 +472,7 @@
     }
 
     unique() {
-      const unique$ = Stream(this.value, `unique(${this.displayName})`);
+      const unique$ = StreamClass.create(this.value, `unique(${this.displayName})`);
       this.subscribe((val) => {
         if (val !== unique$()) {
           unique$(val);
@@ -481,7 +482,7 @@
     }
 
     flatten() {
-      const flattened$ = Stream();
+      const flattened$ = StreamClass.create();
       this.subscribe((childStream) => {
         childStream.subscribe((innerValue) => {
           flattened$(innerValue);
@@ -491,7 +492,7 @@
     }
 
     scan(reducer, initValue) {
-      const scanned$ = Stream(initValue);
+      const scanned$ = StreamClass.create(initValue);
       this.subscribe((current) => {
         scanned$(reducer(scanned$(), current));
       });
@@ -499,7 +500,7 @@
     }
 
     switchLatest() {
-      const latest$ = Stream();
+      const latest$ = StreamClass.create();
       let unsubscribeLast = () => { };
       this.subscribe((childStream) => {
         unsubscribeLast();
@@ -511,7 +512,7 @@
     }
 
     filter(predict) {
-      const filtered$ = Stream(undefined, `filter(${this.displayName})`);
+      const filtered$ = StreamClass.create(undefined, `filter(${this.displayName})`);
       this.subscribe((val) => {
         if (predict(val)) {
           filtered$(val);
@@ -521,7 +522,7 @@
     }
 
     delay(delayInMs) {
-      const delayed$ = Stream(undefined, `delay(${this.displayName})`);
+      const delayed$ = StreamClass.create(undefined, `delay(${this.displayName})`);
       this.subscribe((value) => {
         setTimeout(() => {
           delayed$(value);
@@ -531,7 +532,7 @@
     }
 
     debounce(delay) {
-      const debounced$ = Stream(undefined, `debounce(${this.displayName})`);
+      const debounced$ = StreamClass.create(undefined, `debounce(${this.displayName})`);
       let timer;
       this.subscribe((val) => {
         clearTimeout(timer);
@@ -543,7 +544,7 @@
     }
 
     throttle(delay) {
-      const throttled$ = Stream(undefined, `throttle(${this.displayName})`);
+      const throttled$ = StreamClass.create(undefined, `throttle(${this.displayName})`);
       let lastEmit = -Infinity;
       let timer;
       const emit = (val) => {
@@ -646,25 +647,25 @@
     return Vnode('#', undefined, undefined, String(node), undefined, undefined);
   };
   Vnode.normalizeChildren = function (input) {
-    let children = [];
+    const children = [];
     if (input.length) {
-      let isKeyed = input[0] != null && input[0].key != null;
+      const isKeyed = input[0] != null && input[0].key != null;
       // Note: this is a *very* perf-sensitive check.
       // Fun fact: merging the loop like this is somehow faster than splitting
       // it, noticeably so.
-      for (var i = 1; i < input.length; i++) {
+      for (let i = 1; i < input.length; i++) {
         if ((input[i] != null && input[i].key != null) !== isKeyed) {
           throw new TypeError('Vnodes must either always have keys or never have keys!');
         }
       }
-      for (var i = 0; i < input.length; i++) {
+      for (let i = 0; i < input.length; i++) {
         children[i] = Vnode.normalize(input[i]);
       }
     }
     return children;
   };
 
-  let vnode = Vnode;
+  const vnode = Vnode;
 
   // Call via `hyperscriptVnode.apply(startOffset, arguments)`
   //
@@ -695,7 +696,7 @@
   //     if (attrs == null) attrs = {}
   //     return Vnode("", attrs.key, attrs, children)
   // }
-  let hyperscriptVnode = function () {
+  const hyperscriptVnode = function () {
     let attrs = arguments[this]; let start = this + 1; let children;
 
     if (attrs == null) {
@@ -717,12 +718,12 @@
     return vnode('', attrs.key, attrs, children);
   };
 
-  let selectorParser = /(^|#|\.)([^#.[\]]+)|(\[(.+?)(?:\s*=\s*("|'|)((?:\\["'\]]|.)*?)\5)?\])/g;
-  let selectorCache = {};
-  let hasOwn = {}.hasOwnProperty;
+  const selectorParser = /(^|#|\.)([^#.[\]]+)|(\[(.+?)(?:\s*=\s*("|'|)((?:\\["'\]]|.)*?)\5)?\])/g;
+  const selectorCache = {};
+  const hasOwn = {}.hasOwnProperty;
 
   function isEmpty(object) {
-    for (let key in object) {
+    for (const key in object) {
       if (hasOwn.call(object, key))
         return false;
     }
@@ -730,9 +731,9 @@
   }
 
   function compileSelector(selector) {
-    let match; let tag = 'div'; let classes = []; let attrs = {};
+    let match; let tag = 'div'; const classes = []; const attrs = {};
     while (match = selectorParser.exec(selector)) {
-      let type = match[1]; let value = match[2];
+      const type = match[1]; const value = match[2];
       if (type === '' && value !== '') {
         tag = value;
       } else if (type === '#') {
@@ -755,18 +756,18 @@
 
   function execSelector(state, vnode$1) {
     let attrs = vnode$1.attrs;
-    let children = vnode.normalizeChildren(vnode$1.children);
-    let hasClass = hasOwn.call(attrs, 'class');
-    let className = hasClass ? attrs.class : attrs.className;
+    const children = vnode.normalizeChildren(vnode$1.children);
+    const hasClass = hasOwn.call(attrs, 'class');
+    const className = hasClass ? attrs.class : attrs.className;
 
     vnode$1.tag = state.tag;
     vnode$1.attrs = null;
     vnode$1.children = undefined;
 
     if (!isEmpty(state.attrs) && !isEmpty(attrs)) {
-      let newAttrs = {};
+      const newAttrs = {};
 
-      for (var key in attrs) {
+      for (const key in attrs) {
         if (hasOwn.call(attrs, key))
           newAttrs[key] = attrs[key];
       }
@@ -774,7 +775,7 @@
       attrs = newAttrs;
     }
 
-    for (var key in state.attrs) {
+    for (const key in state.attrs) {
       if (hasOwn.call(state.attrs, key) && key !== 'className' && !hasOwn.call(attrs, key)) {
         attrs[key] = state.attrs[key];
       }
@@ -785,15 +786,13 @@
           ? state.attrs.className != null
             ? `${String(state.attrs.className)} ${String(className)}`
             : className
-          : state.attrs.className != null
-            ? state.attrs.className
-            : null;
+          : state.attrs.className ?? null;
     }
 
     if (hasClass)
       attrs.class = null;
 
-    for (var key in attrs) {
+    for (const key in attrs) {
       if (hasOwn.call(attrs, key) && key !== 'key') {
         vnode$1.attrs = attrs;
         break;
@@ -814,7 +813,7 @@
       throw new Error('The selector must be either a string or a component.');
     }
 
-    let vnode$1 = hyperscriptVnode.apply(1, arguments);
+    const vnode$1 = hyperscriptVnode.apply(1, arguments);
 
     if (typeof selector === 'string') {
       vnode$1.children = vnode.normalizeChildren(vnode$1.children);
@@ -826,16 +825,15 @@
     return vnode$1;
   }
 
-  let hyperscript_1 = hyperscript;
+  const hyperscript_1 = hyperscript;
 
-  let trust = function (html) {
-    if (html == null)
-      html = '';
+  const trust = function (html) {
+    html ??= '';
     return vnode('<', undefined, undefined, html, undefined, undefined);
   };
 
-  let fragment = function () {
-    let vnode$1 = hyperscriptVnode.apply(0, arguments);
+  const fragment = function () {
+    const vnode$1 = hyperscriptVnode.apply(0, arguments);
 
     vnode$1.tag = '[';
     vnode$1.children = vnode.normalizeChildren(vnode$1.children);
@@ -845,24 +843,24 @@
   hyperscript_1.trust = trust;
   hyperscript_1.fragment = fragment;
 
-  let hyperscript_1$1 = hyperscript_1;
+  const hyperscript_1$1 = hyperscript_1;
 
-  let commonjsGlobal = typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : typeof global !== 'undefined' ? global : typeof self !== 'undefined' ? self : {};
+  const commonjsGlobal = typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : typeof global !== 'undefined' ? global : typeof self !== 'undefined' ? self : {};
 
   function createCommonjsModule(fn, module) {
     return module = { exports: {} }, fn(module, module.exports), module.exports;
   }
 
   /** @constructor */
-  let PromisePolyfill = function (executor) {
+  const PromisePolyfill = function (executor) {
     if (!(this instanceof PromisePolyfill))
       throw new Error('Promise must be called with `new`');
     if (typeof executor !== 'function')
       throw new TypeError('executor must be a function');
 
-    let self = this; let resolvers = []; let rejectors = []; let resolveCurrent = handler(resolvers, true); let rejectCurrent = handler(rejectors, false);
-    let instance = self._instance = { resolvers, rejectors };
-    let callAsync = typeof setImmediate === 'function' ? setImmediate : setTimeout;
+    const self = this; const resolvers = []; const rejectors = []; const resolveCurrent = handler(resolvers, true); const rejectCurrent = handler(rejectors, false);
+    const instance = self._instance = { resolvers, rejectors };
+    const callAsync = typeof setImmediate === 'function' ? setImmediate : setTimeout;
     function handler(list, shouldAbsorb) {
       return function execute(value) {
         let then;
@@ -897,7 +895,7 @@
           fn(value);
         };
       }
-      let onerror = run(rejectCurrent);
+      const onerror = run(rejectCurrent);
       try {
         then(run(resolveCurrent), onerror);
       } catch (e) {
@@ -908,7 +906,7 @@
     executeOnce(executor);
   };
   PromisePolyfill.prototype.then = function (onFulfilled, onRejection) {
-    let self = this; let instance = self._instance;
+    const self = this; const instance = self._instance;
     function handle(callback, list, next, state) {
       list.push((value) => {
         if (typeof callback !== 'function') {
@@ -926,7 +924,7 @@
         instance.retry();
     }
     let resolveNext, rejectNext;
-    let promise = new PromisePolyfill((resolve, reject) => {
+    const promise = new PromisePolyfill((resolve, reject) => {
       resolveNext = resolve, rejectNext = reject;
     });
     handle(onFulfilled, instance.resolvers, resolveNext, true), handle(onRejection, instance.rejectors, rejectNext, false);
@@ -957,13 +955,13 @@
     });
   };
   PromisePolyfill.reject = function (value) {
-    return new PromisePolyfill((resolve, reject) => {
+    return new PromisePolyfill((_resolve, reject) => {
       reject(value);
     });
   };
   PromisePolyfill.all = function (list) {
     return new PromisePolyfill((resolve, reject) => {
-      let total = list.length; let count = 0; let values = [];
+      const total = list.length; let count = 0; const values = [];
       if (list.length === 0) {
         resolve([]);
       } else {
@@ -993,9 +991,9 @@
     });
   };
 
-  let polyfill = PromisePolyfill;
+  const polyfill = PromisePolyfill;
 
-  let promise = createCommonjsModule((module) => {
+  const promise = createCommonjsModule((module) => {
     if (typeof window !== 'undefined') {
       if (typeof window.Promise === 'undefined') {
         window.Promise = polyfill;
@@ -1015,11 +1013,11 @@
     }
   });
 
-  let render = function ($window) {
-    let $doc = $window && $window.document;
+  const render = function ($window) {
+    const $doc = $window && $window.document;
     let currentRedraw;
 
-    let nameSpace = {
+    const nameSpace = {
       svg: 'http://www.w3.org/2000/svg',
       math: 'http://www.w3.org/1998/Math/MathML',
     };
@@ -1039,7 +1037,7 @@
     // takes advantage of the fact the current `vnode` is the first argument in
     // all lifecycle methods.
     function callHook(vnode) {
-      let original = vnode.state;
+      const original = vnode.state;
       try {
         return this.apply(original, arguments);
       } finally {
@@ -1052,21 +1050,21 @@
     function activeElement() {
       try {
         return $doc.activeElement;
-      } catch (e) {
+      } catch {
         return null;
       }
     }
     // create
     function createNodes(parent, vnodes, start, end, hooks, nextSibling, ns) {
       for (let i = start; i < end; i++) {
-        let vnode = vnodes[i];
+        const vnode = vnodes[i];
         if (vnode != null) {
           createNode(parent, vnode, hooks, ns, nextSibling);
         }
       }
     }
     function createNode(parent, vnode, hooks, ns, nextSibling) {
-      let tag = vnode.tag;
+      const tag = vnode.tag;
       if (typeof tag === 'string') {
         vnode.state = {};
         if (vnode.attrs != null)
@@ -1085,9 +1083,9 @@
       vnode.dom = $doc.createTextNode(vnode.children);
       insertNode(parent, vnode.dom, nextSibling);
     }
-    let possibleParents = { caption: 'table', thead: 'table', tbody: 'table', tfoot: 'table', tr: 'tbody', th: 'tr', td: 'tr', colgroup: 'table', col: 'colgroup' };
+    const possibleParents = { caption: 'table', thead: 'table', tbody: 'table', tfoot: 'table', tr: 'tbody', th: 'tr', td: 'tr', colgroup: 'table', col: 'colgroup' };
     function createHTML(parent, vnode, ns, nextSibling) {
-      let match = vnode.children.match(/^\s*<(\w+)/m) || [];
+      const match = vnode.children.match(/^\s*<(\w+)/m) || [];
       // not using the proper parent makes the child element(s) vanish.
       //     var div = document.createElement("div")
       //     div.innerHTML = "<td>i</td><td>j</td>"
@@ -1104,7 +1102,7 @@
       vnode.domSize = temp.childNodes.length;
       // Capture nodes to remove, so we don't confuse them.
       vnode.instance = [];
-      let fragment = $doc.createDocumentFragment();
+      const fragment = $doc.createDocumentFragment();
       let child;
       while (child = temp.firstChild) {
         vnode.instance.push(child);
@@ -1113,9 +1111,9 @@
       insertNode(parent, fragment, nextSibling);
     }
     function createFragment(parent, vnode, hooks, ns, nextSibling) {
-      let fragment = $doc.createDocumentFragment();
+      const fragment = $doc.createDocumentFragment();
       if (vnode.children != null) {
-        let children = vnode.children;
+        const children = vnode.children;
         createNodes(fragment, children, 0, children.length, hooks, null, ns);
       }
       vnode.dom = fragment.firstChild;
@@ -1123,13 +1121,13 @@
       insertNode(parent, fragment, nextSibling);
     }
     function createElement(parent, vnode$1, hooks, ns, nextSibling) {
-      let tag = vnode$1.tag;
-      let attrs = vnode$1.attrs;
-      let is = attrs && attrs.is;
+      const tag = vnode$1.tag;
+      const attrs = vnode$1.attrs;
+      const is = attrs && attrs.is;
 
       ns = getNameSpace(vnode$1) || ns;
 
-      let element = ns
+      const element = ns
         ? is ? $doc.createElementNS(ns, tag, { is }) : $doc.createElementNS(ns, tag)
         : is ? $doc.createElement(tag, { is }) : $doc.createElement(tag);
       vnode$1.dom = element;
@@ -1147,7 +1145,7 @@
           else vnode$1.children = [vnode('#', undefined, undefined, vnode$1.text, undefined, undefined)];
         }
         if (vnode$1.children != null) {
-          let children = vnode$1.children;
+          const children = vnode$1.children;
           createNodes(element, children, 0, children.length, hooks, null, ns);
           if (vnode$1.tag === 'select' && attrs != null)
             setLateSelectAttrs(vnode$1, attrs);
@@ -1199,8 +1197,7 @@
      * @param {Element | null} nextSibling - the next DOM node if we're dealing with a
      *                                       fragment that is not the last item in its
      *                                       parent
-     * @param {'svg' | 'math' | string | null} ns) - the current XML namespace, if any
-     * @returns void
+     * @param {'svg' | 'math' | string | null} ns - the current XML namespace, if any
      */
     // This function diffs and patches lists of vnodes, both keyed and unkeyed.
     //
@@ -1288,19 +1285,19 @@
     // variable rather than fetching it using `getNextSibling()`.
     //
     // The fourth part of the diff currently inserts nodes unconditionally, leading to issues
-    // like #1791 and #1999. We need to be smarter about those situations where adjascent old
+    // like #1791 and #1999. We need to be smarter about those situations where adjacent old
     // nodes remain together in the new list in a way that isn't covered by parts one and
     // three of the diff algo.
 
     function updateNodes(parent, old, vnodes, hooks, nextSibling, ns) {
-      if (old === vnodes || old == null && vnodes == null) {
+      if (old === vnodes || old == null && vnodes == null) { // nothing to do
       } else if (old == null || old.length === 0) {
         createNodes(parent, vnodes, 0, vnodes.length, hooks, nextSibling, ns);
       } else if (vnodes == null || vnodes.length === 0) {
         removeNodes(parent, old, 0, old.length);
       } else {
-        let isOldKeyed = old[0] != null && old[0].key != null;
-        let isKeyed = vnodes[0] != null && vnodes[0].key != null;
+        const isOldKeyed = old[0] != null && old[0].key != null;
+        const isKeyed = vnodes[0] != null && vnodes[0].key != null;
         let start = 0; let oldStart = 0;
         if (!isOldKeyed) {
           while (oldStart < old.length && old[oldStart] == null) oldStart++;
@@ -1315,7 +1312,7 @@
           createNodes(parent, vnodes, start, vnodes.length, hooks, nextSibling, ns);
         } else if (!isKeyed) {
           // Don't index past the end of either list (causes deopts).
-          let commonLength = old.length < vnodes.length ? old.length : vnodes.length;
+          const commonLength = old.length < vnodes.length ? old.length : vnodes.length;
           // Rewind if necessary to the first non-null index on either side.
           // We could alternatively either explicitly create or remove nodes when `start !== oldStart`
           // but that would be optimizing for sparse lists which are more rare than dense ones.
@@ -1401,13 +1398,12 @@
             createNodes(parent, vnodes, start, end + 1, hooks, nextSibling, ns);
           } else {
             // inspired by ivi https://github.com/ivijs/ivi/ by Boris Kaul
-            let originalNextSibling = nextSibling; let vnodesLength = end - start + 1; let oldIndices = new Array(vnodesLength); let li = 0; let i = 0; let pos = 2147483647; let matched = 0; var map; let lisIndices;
+            const originalNextSibling = nextSibling; const vnodesLength = end - start + 1; const oldIndices = Array.from({ length: vnodesLength }); let li = 0; let i = 0; let pos = 2147483647; let matched = 0; var map; let lisIndices;
             for (i = 0; i < vnodesLength; i++) oldIndices[i] = -1;
             for (i = end; i >= start; i--) {
-              if (map == null)
-                map = getKeyMap(old, oldStart, oldEnd + 1);
+              map ??= getKeyMap(old, oldStart, oldEnd + 1);
               ve = vnodes[i];
-              let oldIndex = map[ve.key];
+              const oldIndex = map[ve.key];
               if (oldIndex != null) {
                 pos = (oldIndex < pos) ? oldIndex : -1; // becomes -1 if nodes were re-ordered
                 oldIndices[i - start] = oldIndex;
@@ -1458,7 +1454,7 @@
       }
     }
     function updateNode(parent, old, vnode, hooks, nextSibling, ns) {
-      let oldTag = old.tag; let tag = vnode.tag;
+      const oldTag = old.tag; const tag = vnode.tag;
       if (oldTag === tag) {
         vnode.state = old.state;
         vnode.events = old.events;
@@ -1500,14 +1496,13 @@
     }
     function updateFragment(parent, old, vnode, hooks, nextSibling, ns) {
       updateNodes(parent, old.children, vnode.children, hooks, nextSibling, ns);
-      let domSize = 0; let children = vnode.children;
+      let domSize = 0; const children = vnode.children;
       vnode.dom = null;
       if (children != null) {
         for (let i = 0; i < children.length; i++) {
-          let child = children[i];
+          const child = children[i];
           if (child != null && child.dom != null) {
-            if (vnode.dom == null)
-              vnode.dom = child.dom;
+            vnode.dom ??= child.dom;
             domSize += child.domSize || 1;
           }
         }
@@ -1516,12 +1511,11 @@
       }
     }
     function updateElement(old, vnode$1, hooks, ns) {
-      let element = vnode$1.dom = old.dom;
+      const element = vnode$1.dom = old.dom;
       ns = getNameSpace(vnode$1) || ns;
 
       if (vnode$1.tag === 'textarea') {
-        if (vnode$1.attrs == null)
-          vnode$1.attrs = {};
+        vnode$1.attrs ??= {};
         if (vnode$1.text != null) {
           vnode$1.attrs.value = vnode$1.text; // FIXME handle multiple children
           vnode$1.text = undefined;
@@ -1564,11 +1558,11 @@
       }
     }
     function getKeyMap(vnodes, start, end) {
-      let map = Object.create(null);
+      const map = Object.create(null);
       for (; start < end; start++) {
-        let vnode = vnodes[start];
+        const vnode = vnodes[start];
         if (vnode != null) {
-          let key = vnode.key;
+          const key = vnode.key;
           if (key != null)
             map[key] = start;
         }
@@ -1580,16 +1574,16 @@
     // occur multiple times) and returns an array with the indices
     // of the items that are part of the longest increasing
     // subsequece
-    let lisTemp = [];
+    const lisTemp = [];
     function makeLisIndices(a) {
-      let result = [0];
-      let u = 0; let v = 0; var i = 0;
-      let il = lisTemp.length = a.length;
-      for (var i = 0; i < il; i++) lisTemp[i] = a[i];
-      for (var i = 0; i < il; ++i) {
+      const result = [0];
+      let u = 0; let v = 0;
+      const il = lisTemp.length = a.length;
+      for (let i = 0; i < il; i++) lisTemp[i] = a[i];
+      for (let i = 0; i < il; ++i) {
         if (a[i] === -1)
           continue;
-        let j = result[result.length - 1];
+        const j = result[result.length - 1];
         if (a[j] < a[i]) {
           lisTemp[i] = j;
           result.push(i);
@@ -1600,7 +1594,7 @@
         while (u < v) {
           // Fast integer average without overflow.
 
-          let c = (u >>> 1) + (v >>> 1) + (u & v & 1);
+          const c = (u >>> 1) + (v >>> 1) + (u & v & 1);
           if (a[result[c]] < a[i]) {
             u = c + 1;
           } else {
@@ -1640,7 +1634,7 @@
     // Ideally, I'd track removed nodes as well, but that introduces a lot more
     // complexity and I'm not exactly interested in doing that.
     function moveNodes(parent, vnode, nextSibling) {
-      let frag = $doc.createDocumentFragment();
+      const frag = $doc.createDocumentFragment();
       moveChildToFrag(parent, frag, vnode);
       insertNode(parent, frag, nextSibling);
     }
@@ -1652,7 +1646,7 @@
           if (vnode != null)
             continue;
         } else if (vnode.tag === '<') {
-          for (var i = 0; i < vnode.instance.length; i++) {
+          for (let i = 0; i < vnode.instance.length; i++) {
             frag.appendChild(vnode.instance[i]);
           }
         } else if (vnode.tag !== '[') {
@@ -1663,8 +1657,8 @@
           if (vnode != null)
             continue;
         } else {
-          for (var i = 0; i < vnode.children.length; i++) {
-            let child = vnode.children[i];
+          for (let i = 0; i < vnode.children.length; i++) {
+            const child = vnode.children[i];
             if (child != null)
               moveChildToFrag(parent, frag, child);
           }
@@ -1686,9 +1680,9 @@
       )) {
         return false;
       }
-      let children = vnode.children;
+      const children = vnode.children;
       if (children != null && children.length === 1 && children[0].tag === '<') {
-        let content = children[0].children;
+        const content = children[0].children;
         if (vnode.dom.innerHTML !== content)
           vnode.dom.innerHTML = content;
       } else if (vnode.text != null || children != null && children.length !== 0) {
@@ -1700,24 +1694,24 @@
     // remove
     function removeNodes(parent, vnodes, start, end) {
       for (let i = start; i < end; i++) {
-        let vnode = vnodes[i];
+        const vnode = vnodes[i];
         if (vnode != null)
           removeNode(parent, vnode);
       }
     }
     function removeNode(parent, vnode) {
       let mask = 0;
-      let original = vnode.state;
+      const original = vnode.state;
       let stateResult, attrsResult;
       if (typeof vnode.tag !== 'string' && typeof vnode.state.onbeforeremove === 'function') {
-        var result = callHook.call(vnode.state.onbeforeremove, vnode);
+        const result = callHook.call(vnode.state.onbeforeremove, vnode);
         if (result != null && typeof result.then === 'function') {
           mask = 1;
           stateResult = result;
         }
       }
       if (vnode.attrs && typeof vnode.attrs.onbeforeremove === 'function') {
-        var result = callHook.call(vnode.attrs.onbeforeremove, vnode);
+        const result = callHook.call(vnode.attrs.onbeforeremove, vnode);
         if (result != null && typeof result.then === 'function') {
           mask |= 2;
           attrsResult = result;
@@ -1731,7 +1725,7 @@
         removeChild(parent, vnode);
       } else {
         if (stateResult != null) {
-          var next = function () {
+          const next = function () {
             if (mask & 1) {
               mask &= 2; if (!mask)
                 reallyRemove();
@@ -1740,7 +1734,7 @@
           stateResult.then(next, next);
         }
         if (attrsResult != null) {
-          var next = function () {
+          const next = function () {
             if (mask & 2) {
               mask &= 1; if (!mask)
                 reallyRemove();
@@ -1782,7 +1776,7 @@
               continue;
           } else {
             for (let i = 0; i < vnode.children.length; i++) {
-              let child = vnode.children[i];
+              const child = vnode.children[i];
               if (child != null)
                 removeChild(parent, child);
             }
@@ -1800,10 +1794,10 @@
         if (vnode.instance != null)
           onremove(vnode.instance);
       } else {
-        let children = vnode.children;
+        const children = vnode.children;
         if (Array.isArray(children)) {
           for (let i = 0; i < children.length; i++) {
-            let child = children[i];
+            const child = children[i];
             if (child != null)
               onremove(child);
           }
@@ -1813,7 +1807,7 @@
 
     // attrs
     function setAttrs(vnode, attrs, ns) {
-      for (let key in attrs) {
+      for (const key in attrs) {
         setAttr(vnode, key, null, attrs[key], ns);
       }
     }
@@ -1872,7 +1866,7 @@
       ) {
         vnode.dom[key] = null;
       } else {
-        let nsLastIndex = key.indexOf(':');
+        const nsLastIndex = key.indexOf(':');
         if (nsLastIndex !== -1)
           key = key.slice(nsLastIndex + 1);
         if (old !== false)
@@ -1885,7 +1879,7 @@
           if (vnode.dom.selectedIndex !== -1)
             vnode.dom.value = null;
         } else {
-          let normalized = `${attrs.value}`;
+          const normalized = `${attrs.value}`;
           if (vnode.dom.value !== normalized || vnode.dom.selectedIndex === -1) {
             vnode.dom.value = normalized;
           }
@@ -1896,13 +1890,13 @@
     }
     function updateAttrs(vnode, old, attrs, ns) {
       if (attrs != null) {
-        for (var key in attrs) {
+        for (const key in attrs) {
           setAttr(vnode, key, old && old[key], attrs[key], ns);
         }
       }
       let val;
       if (old != null) {
-        for (var key in old) {
+        for (const key in old) {
           if (((val = old[key]) != null) && (attrs == null || attrs[key] == null)) {
             removeAttr(vnode, key, val, ns);
           }
@@ -1927,7 +1921,7 @@
     }
 
     // style
-    let uppercaseRegex = /[A-Z]/g;
+    const uppercaseRegex = /[A-Z]/g;
     function toLowerCase(capital) {
       return `-${capital.toLowerCase()}`;
     }
@@ -1951,22 +1945,22 @@
         // `old` is missing or a string, `style` is an object.
         element.style.cssText = '';
         // Add new style properties
-        for (var key in style) {
-          var value = style[key];
+        for (const key in style) {
+          const value = style[key];
           if (value != null)
             element.style.setProperty(normalizeKey(key), String(value));
         }
       } else {
         // Both old & new are (different) objects.
         // Update style properties that have changed
-        for (var key in style) {
-          var value = style[key];
+        for (const key in style) {
+          let value = style[key];
           if (value != null && (value = String(value)) !== String(old[key])) {
             element.style.setProperty(normalizeKey(key), value);
           }
         }
         // Remove style properties that no longer exist
-        for (var key in old) {
+        for (const key in old) {
           if (old[key] != null && style[key] == null) {
             element.style.removeProperty(normalizeKey(key));
           }
@@ -1991,7 +1985,7 @@
     }
     EventDict.prototype = Object.create(null);
     EventDict.prototype.handleEvent = function (ev) {
-      let handler = this[`on${ev.type}`];
+      const handler = this[`on${ev.type}`];
       let result;
       if (typeof handler === 'function')
         result = handler.call(ev.currentTarget, ev);
@@ -2040,12 +2034,12 @@
     function shouldNotUpdate(vnode, old) {
       do {
         if (vnode.attrs != null && typeof vnode.attrs.onbeforeupdate === 'function') {
-          var force = callHook.call(vnode.attrs.onbeforeupdate, vnode, old);
+          const force = callHook.call(vnode.attrs.onbeforeupdate, vnode, old);
           if (force !== undefined && !force)
             break;
         }
         if (typeof vnode.tag !== 'string' && typeof vnode.state.onbeforeupdate === 'function') {
-          var force = callHook.call(vnode.state.onbeforeupdate, vnode, old);
+          const force = callHook.call(vnode.state.onbeforeupdate, vnode, old);
           if (force !== undefined && !force)
             break;
         }
@@ -2070,16 +2064,16 @@
     return function (dom, vnodes, redraw) {
       if (!dom)
         throw new TypeError('Ensure the DOM element being passed to m.route/m.mount/m.render is not undefined.');
-      let hooks = [];
-      let active = activeElement();
-      let namespace = dom.namespaceURI;
+      const hooks = [];
+      const active = activeElement();
+      const namespace = dom.namespaceURI;
 
       // First time rendering into a node clears it out
       if (dom.vnodes == null)
         dom.textContent = '';
 
       vnodes = vnode.normalizeChildren(Array.isArray(vnodes) ? vnodes : [vnodes]);
-      let prevRedraw = currentRedraw;
+      const prevRedraw = currentRedraw;
       try {
         currentRedraw = typeof redraw === 'function' ? redraw : undefined;
         updateNodes(dom, dom.vnodes, vnodes, hooks, null, namespace === 'http://www.w3.org/1999/xhtml' ? undefined : namespace);
@@ -2094,10 +2088,10 @@
     };
   };
 
-  let render$1 = render(window);
+  const render$1 = render(window);
 
-  let mountRedraw = function (render, schedule, console) {
-    let subscriptions = [];
+  const mountRedraw = function (render, schedule, console) {
+    const subscriptions = [];
     let rendering = false;
     let pending = false;
 
@@ -2132,7 +2126,7 @@
         throw new TypeError('m.mount(element, component) expects a component, not a vnode');
       }
 
-      let index = subscriptions.indexOf(root);
+      const index = subscriptions.indexOf(root);
       if (index >= 0) {
         subscriptions.splice(index, 2);
         render(root, [], redraw);
@@ -2147,14 +2141,14 @@
     return { mount, redraw };
   };
 
-  let mountRedraw$1 = mountRedraw(render$1, requestAnimationFrame, console);
+  const mountRedraw$1 = mountRedraw(render$1, requestAnimationFrame, console);
 
-  let build = function (object) {
+  const build = function (object) {
     if (Object.prototype.toString.call(object) !== '[object Object]')
       return '';
 
-    let args = [];
-    for (let key in object) {
+    const args = [];
+    for (const key in object) {
       destructure(key, object[key]);
     }
 
@@ -2162,11 +2156,11 @@
 
     function destructure(key, value) {
       if (Array.isArray(value)) {
-        for (var i = 0; i < value.length; i++) {
+        for (let i = 0; i < value.length; i++) {
           destructure(`${key}[${i}]`, value[i]);
         }
       } else if (Object.prototype.toString.call(value) === '[object Object]') {
-        for (var i in value) {
+        for (const i in value) {
           destructure(`${key}[${i}]`, value[i]);
         }
       } else {
@@ -2175,7 +2169,7 @@
     }
   };
 
-  let assign = Object.assign || function (target, source) {
+  const assign = Object.assign || function (target, source) {
     if (source) {
       Object.keys(source).forEach((key) => {
         target[key] = source[key];
@@ -2184,22 +2178,22 @@
   };
 
   // Returns `path` from `template` + `params`
-  let build$1 = function (template, params) {
-    if ((/:([^/.-]+)(\.{3})?:/).test(template)) {
+  const build$1 = function (template, params) {
+    if ((/:[^/.-]+(?:\.{3})?:/).test(template)) {
       throw new SyntaxError('Template parameter names *must* be separated');
     }
     if (params == null)
       return template;
-    let queryIndex = template.indexOf('?');
-    let hashIndex = template.indexOf('#');
-    let queryEnd = hashIndex < 0 ? template.length : hashIndex;
-    let pathEnd = queryIndex < 0 ? queryEnd : queryIndex;
-    let path = template.slice(0, pathEnd);
-    let query = {};
+    const queryIndex = template.indexOf('?');
+    const hashIndex = template.indexOf('#');
+    const queryEnd = hashIndex < 0 ? template.length : hashIndex;
+    const pathEnd = queryIndex < 0 ? queryEnd : queryIndex;
+    const path = template.slice(0, pathEnd);
+    const query = {};
 
     assign(query, params);
 
-    let resolved = path.replace(/:([^/.-]+)(\.{3})?/g, (m, key, variadic) => {
+    const resolved = path.replace(/:([^/.-]+)(\.{3})?/g, (m, key, variadic) => {
       delete query[key];
       // If no such parameter exists, don't interpolate it.
       if (params[key] == null)
@@ -2209,17 +2203,17 @@
     });
 
     // In case the template substitution adds new query/hash parameters.
-    let newQueryIndex = resolved.indexOf('?');
-    let newHashIndex = resolved.indexOf('#');
-    let newQueryEnd = newHashIndex < 0 ? resolved.length : newHashIndex;
-    let newPathEnd = newQueryIndex < 0 ? newQueryEnd : newQueryIndex;
+    const newQueryIndex = resolved.indexOf('?');
+    const newHashIndex = resolved.indexOf('#');
+    const newQueryEnd = newHashIndex < 0 ? resolved.length : newHashIndex;
+    const newPathEnd = newQueryIndex < 0 ? newQueryEnd : newQueryIndex;
     let result = resolved.slice(0, newPathEnd);
 
     if (queryIndex >= 0)
       result += template.slice(queryIndex, queryEnd);
     if (newQueryIndex >= 0)
       result += (queryIndex < 0 ? '?' : '&') + resolved.slice(newQueryIndex, newQueryEnd);
-    let querystring = build(query);
+    const querystring = build(query);
     if (querystring)
       result += (queryIndex < 0 && newQueryIndex < 0 ? '?' : '&') + querystring;
     if (hashIndex >= 0)
@@ -2229,7 +2223,7 @@
     return result;
   };
 
-  let request = function ($window, Promise, oncompletion) {
+  const request = function ($window, Promise, oncompletion) {
     let callbackCount = 0;
 
     function PromiseProxy(executor) {
@@ -2240,16 +2234,16 @@
     // `foo instanceof this.constructor`, `this.constructor.resolve(value)`, or
     // similar. Let's *not* break them.
     PromiseProxy.prototype = Promise.prototype;
-    PromiseProxy.__proto__ = Promise; // eslint-disable-line no-proto
+    PromiseProxy.__proto__ = Promise;  
 
     function makeRequest(factory) {
       return function (url, args) {
         if (typeof url !== 'string') {
           args = url; url = url.url;
-        } else if (args == null) {
-          args = {};
+        } else {
+          args ??= {};
         }
-        let promise = new Promise((resolve, reject) => {
+        const promise = new Promise((resolve, reject) => {
           factory(build$1(url, args.params), args, (data) => {
             if (typeof args.type === 'function') {
               if (Array.isArray(data)) {
@@ -2274,7 +2268,7 @@
         return wrap(promise);
 
         function wrap(promise) {
-          let then = promise.then;
+          const then = promise.then;
           // Set the constructor, so engines know to not await or resolve
           // this as a native promise. At the time of writing, this is
           // only necessary for V8, but their behavior is the correct
@@ -2285,7 +2279,7 @@
           promise.constructor = PromiseProxy;
           promise.then = function () {
             count++;
-            let next = then.apply(promise, arguments);
+            const next = then.apply(promise, arguments);
             next.then(complete, (e) => {
               complete();
               if (count === 0)
@@ -2299,7 +2293,7 @@
     }
 
     function hasHeader(args, name) {
-      for (let key in args.headers) {
+      for (const key in args.headers) {
         if ({}.hasOwnProperty.call(args.headers, key) && name.test(key))
           return true;
       }
@@ -2308,14 +2302,14 @@
 
     return {
       request: makeRequest((url, args, resolve, reject) => {
-        let method = args.method != null ? args.method.toUpperCase() : 'GET';
-        let body = args.body;
-        let assumeJSON = (args.serialize == null || args.serialize === JSON.serialize) && !(body instanceof $window.FormData);
-        let responseType = args.responseType || (typeof args.extract === 'function' ? '' : 'json');
+        const method = args.method != null ? args.method.toUpperCase() : 'GET';
+        const body = args.body;
+        const assumeJSON = (args.serialize == null || args.serialize === JSON.serialize) && !(body instanceof $window.FormData);
+        const responseType = args.responseType || (typeof args.extract === 'function' ? '' : 'json');
 
         let xhr = new $window.XMLHttpRequest(); let aborted = false;
-        let original = xhr; let replacedAbort;
-        let abort = xhr.abort;
+        const original = xhr; let replacedAbort;
+        const abort = xhr.abort;
 
         xhr.abort = function () {
           aborted = true;
@@ -2336,7 +2330,7 @@
           xhr.timeout = args.timeout;
         xhr.responseType = responseType;
 
-        for (let key in args.headers) {
+        for (const key in args.headers) {
           if ({}.hasOwnProperty.call(args.headers, key)) {
             xhr.setRequestHeader(key, args.headers[key]);
           }
@@ -2368,8 +2362,7 @@
                 // unsupported), the user should use a custom
                 // `config` instead. They're already using this at
                 // their own risk.
-                if (response == null)
-                  response = ev.target.responseText;
+                response ??= ev.target.responseText;
               }
 
               if (typeof args.extract === 'function') {
@@ -2383,10 +2376,10 @@
               } else {
                 try {
                   message = ev.target.responseText;
-                } catch (e) {
+                } catch {
                   message = response;
                 }
-                let error = new Error(message);
+                const error = new Error(message);
                 error.code = ev.target.status;
                 error.response = response;
                 reject(error);
@@ -2419,8 +2412,8 @@
         else xhr.send(JSON.stringify(body));
       }),
       jsonp: makeRequest((url, args, resolve, reject) => {
-        let callbackName = args.callbackName || `_mithril_${Math.round(Math.random() * 1e16)}_${callbackCount++}`;
-        let script = $window.document.createElement('script');
+        const callbackName = args.callbackName || `_mithril_${Math.round(Math.random() * 1e16)}_${callbackCount++}`;
+        const script = $window.document.createElement('script');
         $window[callbackName] = function (data) {
           delete $window[callbackName];
           script.parentNode.removeChild(script);
@@ -2439,17 +2432,17 @@
     };
   };
 
-  let request$1 = request(window, promise, mountRedraw$1.redraw);
+  const request$1 = request(window, promise, mountRedraw$1.redraw);
 
-  let parse = function (string) {
+  const parse = function (string) {
     if (string === '' || string == null)
       return {};
     if (string.charAt(0) === '?')
       string = string.slice(1);
 
-    let entries = string.split('&'); let counters = {}; let data = {};
+    const entries = string.split('&'); const counters = {}; const data = {};
     for (let i = 0; i < entries.length; i++) {
-      let entry = entries[i].split('=');
+      const entry = entries[i].split('=');
       var key = decodeURIComponent(entry[0]);
       let value = entry.length === 2 ? decodeURIComponent(entry[1]) : '';
 
@@ -2458,18 +2451,16 @@
       else if (value === 'false')
         value = false;
 
-      let levels = key.split(/\]\[?|\[/);
+      const levels = key.split(/\]\[?|\[/);
       let cursor = data;
       if (key.includes('['))
         levels.pop();
       for (let j = 0; j < levels.length; j++) {
-        let level = levels[j]; let nextLevel = levels[j + 1];
-        let isNumber = nextLevel == '' || !isNaN(Number.parseInt(nextLevel, 10));
+        let level = levels[j]; const nextLevel = levels[j + 1];
+        const isNumber = nextLevel === '' || !Number.isNaN(Number.parseInt(nextLevel, 10));
         if (level === '') {
           var key = levels.slice(0, j).join();
-          if (counters[key] == null) {
-            counters[key] = Array.isArray(cursor) ? cursor.length : 0;
-          }
+          counters[key] ??= Array.isArray(cursor) ? cursor.length : 0;
           level = counters[key]++;
         }
         // Disallow direct prototype pollution
@@ -2494,11 +2485,11 @@
   };
 
   // Returns `{path, params}` from `url`
-  let parse$1 = function (url) {
-    let queryIndex = url.indexOf('?');
-    let hashIndex = url.indexOf('#');
-    let queryEnd = hashIndex < 0 ? url.length : hashIndex;
-    let pathEnd = queryIndex < 0 ? queryEnd : queryIndex;
+  const parse$1 = function (url) {
+    const queryIndex = url.indexOf('?');
+    const hashIndex = url.indexOf('#');
+    const queryEnd = hashIndex < 0 ? url.length : hashIndex;
+    const pathEnd = queryIndex < 0 ? queryEnd : queryIndex;
     let path = url.slice(0, pathEnd).replace(/\/{2,}/g, '/');
 
     if (!path) {
@@ -2522,11 +2513,11 @@
   // parsed values. This expects the input of the compiled template to be the
   // output of `parsePathname`. Note that it does *not* remove query parameters
   // specified in the template.
-  let compileTemplate = function (template) {
-    let templateData = parse$1(template);
-    let templateKeys = Object.keys(templateData.params);
-    let keys = [];
-    let regexp = new RegExp(`^${templateData.path.replace(
+  const compileTemplate = function (template) {
+    const templateData = parse$1(template);
+    const templateKeys = Object.keys(templateData.params);
+    const keys = [];
+    const regexp = new RegExp(`^${templateData.path.replace(
       // I escape literal text so people can use things like `:file.:ext` or
       // `:lang-:locale` in routes. This is all merged into one pass so I
       // don't also accidentally escape `-` and make it harder to detect it to
@@ -2546,34 +2537,34 @@
     return function (data) {
       // First, check the params. Usually, there isn't any, and it's just
       // checking a static set.
-      for (var i = 0; i < templateKeys.length; i++) {
+      for (let i = 0; i < templateKeys.length; i++) {
         if (templateData.params[templateKeys[i]] !== data.params[templateKeys[i]])
           return false;
       }
       // If no interpolations exist, let's skip all the ceremony
       if (!keys.length)
         return regexp.test(data.path);
-      let values = regexp.exec(data.path);
+      const values = regexp.exec(data.path);
       if (values == null)
         return false;
-      for (var i = 0; i < keys.length; i++) {
+      for (let i = 0; i < keys.length; i++) {
         data.params[keys[i].k] = keys[i].r ? values[i + 1] : decodeURIComponent(values[i + 1]);
       }
       return true;
     };
   };
 
-  let sentinel = {};
+  const sentinel = {};
 
-  let router = function ($window, mountRedraw) {
+  const router = function ($window, mountRedraw) {
     let fireAsync;
 
     function setPath(path, data, options) {
       path = build$1(path, data);
       if (fireAsync != null) {
         fireAsync();
-        let state = options ? options.state : null;
-        let title = options ? options.title : null;
+        const state = options ? options.state : null;
+        const title = options ? options.title : null;
         if (options && options.replace)
           $window.history.replaceState(state, title, route.prefix + path);
         else $window.history.pushState(state, title, route.prefix + path);
@@ -2584,7 +2575,7 @@
 
     let currentResolver = sentinel; let component; let attrs; let currentPath; let lastUpdate;
 
-    let SKIP = route.SKIP = {};
+    const SKIP = route.SKIP = {};
 
     function route(root, defaultRoute, routes) {
       if (root == null)
@@ -2594,10 +2585,10 @@
       // 2 = ready
       let state = 0;
 
-      let compiled = Object.keys(routes).map((route) => {
+      const compiled = Object.keys(routes).map((route) => {
         if (route[0] !== '/')
           throw new SyntaxError('Routes must start with a `/`');
-        if ((/:([^/.-]+)(\.{3})?:/).test(route)) {
+        if ((/:[^/.-]+(?:\.{3})?:/).test(route)) {
           throw new SyntaxError('Route parameter names must be separated with either `/`, `.`, or `-`');
         }
         return {
@@ -2606,15 +2597,15 @@
           check: compileTemplate(route),
         };
       });
-      let callAsync = typeof setImmediate === 'function' ? setImmediate : setTimeout;
-      let p = promise.resolve();
+      const callAsync = typeof setImmediate === 'function' ? setImmediate : setTimeout;
+      const p = promise.resolve();
       let scheduled = false;
       let onremove;
 
       fireAsync = null;
 
       if (defaultRoute != null) {
-        let defaultData = parse$1(defaultRoute);
+        const defaultData = parse$1(defaultRoute);
 
         if (!compiled.some((i) => {
           return i.check(defaultData);
@@ -2639,10 +2630,10 @@
         // This seemingly useless `.concat()` speeds up the tests quite a bit,
         // since the representation is consistently a relatively poorly
         // optimized cons string.
-        let path = prefix.concat()
+        const path = prefix.concat()
           .replace(/(?:%[a-f89][a-f0-9])+/gi, decodeURIComponent)
           .slice(route.prefix.length);
-        let data = parse$1(path);
+        const data = parse$1(path);
 
         assign(data.params, $window.history.state);
 
@@ -2661,7 +2652,7 @@
             if (compiled[i].check(data)) {
               var payload = compiled[i].component;
               var matchedRoute = compiled[i].route;
-              let localComp = payload;
+              const localComp = payload;
               var update = lastUpdate = function (comp) {
                 if (update !== lastUpdate)
                   return;
@@ -2752,9 +2743,9 @@
     route.prefix = '#!';
     route.Link = {
       view(vnode) {
-        let options = vnode.attrs.options;
+        const options = vnode.attrs.options;
         // Remove these so they don't get overwritten
-        let attrs = {}; let onclick; let href;
+        const attrs = {}; let onclick; let href;
         assign(attrs, vnode.attrs);
         // The first two are internal, but the rest are magic attributes
         // that need censored to not screw up rendering.
@@ -2765,7 +2756,7 @@
         // Do this now so we can get the most current `href` and `disabled`.
         // Those attributes may also be specified in the selector, and we
         // should honor that.
-        let child = hyperscript_1(vnode.attrs.selector || 'a', attrs, vnode.children);
+        const child = hyperscript_1(vnode.attrs.selector || 'a', attrs, vnode.children);
 
         // Let's provide a *right* way to disable a route link, rather than
         // letting people screw up accessibility on accident.
@@ -2828,9 +2819,9 @@
     return route;
   };
 
-  let route = router(window, mountRedraw$1);
+  const route = router(window, mountRedraw$1);
 
-  let m = function m() {
+  const m = function m() {
     return hyperscript_1$1.apply(this, arguments);
   };
   m.m = hyperscript_1$1;
@@ -2849,9 +2840,9 @@
   m.vnode = vnode;
   m.PromisePolyfill = polyfill;
 
-  let mithril = m;
+  const mithril = m;
 
-  let tocCSS = '#smarttoc {all: initial;}#smarttoc *,#smarttoc *::before,#smarttoc *::after {all: unset;}#smarttoc {display: flex;flex-direction: column;align-items: stretch;position: fixed;left: 0px;top: 0px;min-width: 14em;max-width: 50vw;max-height: 100vh;z-index: 10000;box-sizing: border-box;background-color: #fff;color: var(--gray);font-size: calc(12px + 0.1vw);font-family: \'SF Pro Display\', \'Helvetica Neue\', Helvetica, Arial, sans-serif;line-height: 1.5;font-weight: normal;border: 1px solid rgba(158, 158, 158, 0.22);border-radius: 6px;-webkit-font-smoothing: subpixel-antialiased;font-smoothing: subpixel-antialiased;overflow: hidden;will-change: transform, max-width;transition: max-width 0.3s;contain: content;}#smarttoc.hidden {display: none;}#smarttoc .handle {-webkit-user-select: none;user-select: none;border-bottom: 1px solid rgba(158, 158, 158, 0.22);padding: 0.1em 0.7em;font-variant-caps: inherit;font-variant: small-caps;font-size: 0.9em;color: #bbb;cursor: pointer;text-align: center;opacity: 0;will-change: opacity;transition: opacity 0.3s;}#smarttoc:hover .handle {max-width: 100vw;opacity: 1;}#smarttoc .handle:hover {cursor: grab;}#smarttoc .handle:active {cursor: grabbing;}#smarttoc .handle:active {background: #f9f9f9;}#smarttoc > ul {flex-grow: 1;padding: 0 1.3em 1.3em 1em;overflow-y: auto;} /* all headings  */#smarttoc ul,#smarttoc li {list-style: none;display: block;}#smarttoc a {text-decoration: none;color: var(--gray);display: block;line-height: 1.4;padding-top: 0.2em;padding-bottom: 0.2em;text-overflow: ellipsis;overflow-x: hidden;white-space: nowrap;cursor: pointer;}#smarttoc a:hover,#smarttoc a:active {border-left-color: rgba(var(--purple), 0.5);color: rgb(var(--purple));}#smarttoc li.active > a {border-left-color: rgb(var(--purple));color: rgb(var(--purple));} /* heading level: 1 */#smarttoc ul {line-height: 2;}#smarttoc ul a {font-size: 1em;padding-left: 1.3em;}#smarttoc ul a:hover,#smarttoc ul a:active,#smarttoc ul li.active > a {border-left-width: 3px;border-left-style: solid;padding-left: calc(1.3em - 3px);}#smarttoc ul li.active > a {font-weight: 700;} /* heading level: 2 (hidden only when there are too many headings)  */#smarttoc ul ul {line-height: 1.8;}#smarttoc.lengthy ul ul {display: none;}#smarttoc.lengthy ul li.active > ul {display: block;}#smarttoc ul ul a {font-size: 1em;padding-left: 2.7em;}#smarttoc ul ul a:hover,#smarttoc ul ul a:active,#smarttoc ul ul li.active > a {border-left-width: 2px;border-left-style: solid;padding-left: calc(2.7em - 2px);font-weight: normal;} /* heading level: 3 (hidden unless parent is active) */@keyframes blinking { 0% {background-color: rgba(var(--purple), 0.25);} 100% {background-color: transparent;} } .toc-active {animation: blinking 1.6s ease;} #smarttoc ul ul ul {line-height: 1.7;display: none;}#smarttoc ul ul li.active > ul {display: block;}#smarttoc ul ul ul a {font-size: 1em;padding-left: 4em;}#smarttoc ul ul ul a:hover,#smarttoc ul ul ul a:active,#smarttoc ul ul ul li.active > a {border-left-width: 1px;border-left-style: solid;padding-left: calc(4em - 1px);font-weight: normal;}:root {--purple: 86,61,124;--gray: #808080;}@media (prefers-color-scheme: dark) {:root {--purple: 136,101,189;--gray: #a5a5a5;}#smarttoc {background-color: rgba(30, 30, 30, 0.98);}#smarttoc .handle:active {background: #393939;}}';
+  const tocCSS = '#smarttoc {all: initial;}#smarttoc *,#smarttoc *::before,#smarttoc *::after {all: unset;}#smarttoc {display: flex;flex-direction: column;align-items: stretch;position: fixed;left: 0px;top: 0px;min-width: 14em;max-width: 50vw;max-height: 100vh;z-index: 10000;box-sizing: border-box;background-color: #fff;color: var(--gray);font-size: calc(12px + 0.1vw);font-family: \'SF Pro Display\', \'Helvetica Neue\', Helvetica, Arial, sans-serif;line-height: 1.5;font-weight: normal;border: 1px solid rgba(158, 158, 158, 0.22);border-radius: 6px;-webkit-font-smoothing: subpixel-antialiased;font-smoothing: subpixel-antialiased;overflow: hidden;will-change: transform, max-width;transition: max-width 0.3s;contain: content;}#smarttoc.hidden {display: none;}#smarttoc .handle {-webkit-user-select: none;user-select: none;border-bottom: 1px solid rgba(158, 158, 158, 0.22);padding: 0.1em 0.7em;font-variant-caps: inherit;font-variant: small-caps;font-size: 0.9em;color: #bbb;cursor: pointer;text-align: center;opacity: 0;will-change: opacity;transition: opacity 0.3s;}#smarttoc:hover .handle {max-width: 100vw;opacity: 1;}#smarttoc .handle:hover {cursor: grab;}#smarttoc .handle:active {cursor: grabbing;}#smarttoc .handle:active {background: #f9f9f9;}#smarttoc > ul {flex-grow: 1;padding: 0 1.3em 1.3em 1em;overflow-y: auto;} /* all headings  */#smarttoc ul,#smarttoc li {list-style: none;display: block;}#smarttoc a {text-decoration: none;color: var(--gray);display: block;line-height: 1.4;padding-top: 0.2em;padding-bottom: 0.2em;text-overflow: ellipsis;overflow-x: hidden;white-space: nowrap;cursor: pointer;}#smarttoc a:hover,#smarttoc a:active {border-left-color: rgba(var(--purple), 0.5);color: rgb(var(--purple));}#smarttoc li.active > a {border-left-color: rgb(var(--purple));color: rgb(var(--purple));} /* heading level: 1 */#smarttoc ul {line-height: 2;}#smarttoc ul a {font-size: 1em;padding-left: 1.3em;}#smarttoc ul a:hover,#smarttoc ul a:active,#smarttoc ul li.active > a {border-left-width: 3px;border-left-style: solid;padding-left: calc(1.3em - 3px);}#smarttoc ul li.active > a {font-weight: 700;} /* heading level: 2 (hidden only when there are too many headings)  */#smarttoc ul ul {line-height: 1.8;}#smarttoc.lengthy ul ul {display: none;}#smarttoc.lengthy ul li.active > ul {display: block;}#smarttoc ul ul a {font-size: 1em;padding-left: 2.7em;}#smarttoc ul ul a:hover,#smarttoc ul ul a:active,#smarttoc ul ul li.active > a {border-left-width: 2px;border-left-style: solid;padding-left: calc(2.7em - 2px);font-weight: normal;} /* heading level: 3 (hidden unless parent is active) */@keyframes blinking { 0% {background-color: rgba(var(--purple), 0.25);} 100% {background-color: transparent;} } .toc-active {animation: blinking 1.6s ease;} #smarttoc ul ul ul {line-height: 1.7;display: none;}#smarttoc ul ul li.active > ul {display: block;}#smarttoc ul ul ul a {font-size: 1em;padding-left: 4em;}#smarttoc ul ul ul a:hover,#smarttoc ul ul ul a:active,#smarttoc ul ul ul li.active > a {border-left-width: 1px;border-left-style: solid;padding-left: calc(4em - 1px);font-weight: normal;}:root {--purple: 86,61,124;--gray: #808080;}@media (prefers-color-scheme: dark) {:root {--purple: 136,101,189;--gray: #a5a5a5;}#smarttoc {background-color: rgba(30, 30, 30, 0.98);}#smarttoc .handle:active {background: #393939;}}';
 
   // '12px' => 12
   const num = (size = '0') => {
@@ -2871,7 +2862,7 @@
 
   function applyStyle(elem, style = {}, reset = false) {
     function toDash(str) {
-      return str.replace(/([A-Z])/g, (match, p1) => `-${p1.toLowerCase()}`);
+      return str.replace(/([A-Z])/g, (_match, p1) => `-${p1.toLowerCase()}`);
     }
     if (reset) {
       // @ts-ignore
@@ -2881,7 +2872,7 @@
       // @ts-ignore
       elem.style = style;
     } else {
-      for (let prop in style) {
+      for (const prop in style) {
         if (typeof style[prop] === 'number') {
           elem.style.setProperty(toDash(prop), px(style[prop]), 'important');
         } else {
@@ -2894,7 +2885,6 @@
     let style;
     if (!document.getElementById(id)) {
       style = document.createElement('style');
-      style.type = 'text/css';
       style.id = id;
       style.textContent = css;
       document.head.appendChild(style);
@@ -2917,7 +2907,7 @@
       const [dX, dY] = [e.clientX - dragStart.x, e.clientY - dragStart.y];
       vnode.attrs.onDrag({ x: offset.x + dX, y: offset.y + dY });
     };
-    const onDragEnd = (e) => {
+    const onDragEnd = () => {
       window.removeEventListener('mousemove', onDrag);
       window.removeEventListener('mouseup', onDragEnd);
     };
@@ -3009,7 +2999,7 @@
         }
         i++;
       } else if (level < stack.length) {
-        // is sibiling/parent
+        // is sibling/parent
         stack.pop();
       } else if (level > stack.length) {
         // is grand child
@@ -3239,7 +3229,7 @@
     if (computed['box-sizing'] === 'border-box') {
       bestWidth += num(computed['padding-left']) + num(computed['padding-right']);
     }
-    let readableStyle = {};
+    const readableStyle = {};
     if (bestWidth < rect.width) {
       readableStyle.maxWidth = px(bestWidth);
       if (!(num(computed.marginLeft) || num(computed.marginRight))) {
@@ -3371,7 +3361,7 @@
     const getTopbarHeight = (targetElem) => {
       const findFixedParent = (elem) => {
         const isFixed = (elem) => {
-          let { position, zIndex } = window.getComputedStyle(elem);
+          const { position, zIndex } = window.getComputedStyle(elem);
           return position === 'fixed' && zIndex;
         };
         while (elem && elem !== document.body && !isFixed(elem)) {
@@ -3379,7 +3369,7 @@
         }
         return elem === document.body ? null : elem;
       };
-      const { top, left, right, bottom } = targetElem.getBoundingClientRect();
+      const { top, left, right } = targetElem.getBoundingClientRect();
       const leftTopmost = document.elementFromPoint(left + 1, top + 1);
       const rightTopmost = document.elementFromPoint(right - 1, top + 1);
       const leftTopFixed = leftTopmost && findFixedParent(leftTopmost);
@@ -3439,7 +3429,7 @@
       .log('readable');
       // -------------- Effects --------------
     const scrollToHeading = (headingIndex) => {
-      return new Promise((resolve, reject) => {
+      return new Promise((resolve) => {
         const { headings, scroller } = $content();
         const topbarHeight = $topbarHeight();
         let heading = headings[headingIndex];
@@ -3561,7 +3551,7 @@
     return Object.assign(Object.assign({}, emitter), { show, hide, toggle, prev, next, getPreference, dispose });
   }
 
-  let toastCSS = '#smarttoc-toast {\n  all: initial;\n}\n\n#smarttoc-toast * {\n  all: unset;\n}\n\n#smarttoc-toast {\n  display: none;\n  position: fixed;\n  right: 0;\n  top: 0;\n  margin: 1em 2em;\n  padding: 1em;\n  z-index: 10000;\n  box-sizing: border-box;\n  background-color: #fff;\n  border: 1px solid rgba(158, 158, 158, 0.22);\n  border-radius: 4px;\n  color: gray;\n  font-size: calc(12px + 0.15vw);\n  font-family: \'SF Pro Display\', \'Helvetica Neue\', Helvetica, Arial, sans-serif;\n  font-weight: normal;\n  -webkit-font-smoothing: subpixel-antialiased;\n  font-smoothing: subpixel-antialiased;\n  transition: opacity 200ms ease-out, transform 200ms ease-out;\n}\n\n#smarttoc-toast.enter {\n  display: block;\n  opacity: 0.01;\n  transform: translate3d(0, -2em, 0);\n}\n\n#smarttoc-toast.enter.enter-active {\n  display: block;\n  opacity: 1;\n  transform: translate3d(0, 0, 0);\n}\n\n#smarttoc-toast.leave {\n  display: block;\n  opacity: 1;\n  transform: translate3d(0, 0, 0);\n}\n\n#smarttoc-toast.leave.leave-active {\n  display: block;\n  opacity: 0.01;\n  transform: translate3d(0, -2em, 0);\n}\n';
+  const toastCSS = '#smarttoc-toast {\n  all: initial;\n}\n\n#smarttoc-toast * {\n  all: unset;\n}\n\n#smarttoc-toast {\n  display: none;\n  position: fixed;\n  right: 0;\n  top: 0;\n  margin: 1em 2em;\n  padding: 1em;\n  z-index: 10000;\n  box-sizing: border-box;\n  background-color: #fff;\n  border: 1px solid rgba(158, 158, 158, 0.22);\n  border-radius: 4px;\n  color: gray;\n  font-size: calc(12px + 0.15vw);\n  font-family: \'SF Pro Display\', \'Helvetica Neue\', Helvetica, Arial, sans-serif;\n  font-weight: normal;\n  -webkit-font-smoothing: subpixel-antialiased;\n  font-smoothing: subpixel-antialiased;\n  transition: opacity 200ms ease-out, transform 200ms ease-out;\n}\n\n#smarttoc-toast.enter {\n  display: block;\n  opacity: 0.01;\n  transform: translate3d(0, -2em, 0);\n}\n\n#smarttoc-toast.enter.enter-active {\n  display: block;\n  opacity: 1;\n  transform: translate3d(0, 0, 0);\n}\n\n#smarttoc-toast.leave {\n  display: block;\n  opacity: 1;\n  transform: translate3d(0, 0, 0);\n}\n\n#smarttoc-toast.leave.leave-active {\n  display: block;\n  opacity: 0.01;\n  transform: translate3d(0, -2em, 0);\n}\n';
 
   function setClass(elem, names, delay) {
     if (delay == null) {
@@ -3597,7 +3587,7 @@
   }
 
   if (window === getContentWindow()) {
-    let preference = {
+    const preference = {
       offset: { x: 0, y: 0 },
     };
     let toc;
@@ -3615,7 +3605,7 @@
         article,
         preference,
       });
-      toc.on('error', (error) => {
+      toc.on('error', () => {
         if (toc) {
           toc.dispose();
           toc = undefined;
