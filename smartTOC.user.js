@@ -3518,9 +3518,22 @@
       scrollToHeading(nextIndex);
     };
     const prev = () => {
+      const { headings, scroller } = $content();
       const activeHeading = $activeHeading();
-      const prevIndex = Math.max(0, activeHeading - 1);
-      scrollToHeading(prevIndex);
+      const heading = headings[activeHeading];
+      if (!heading)
+        return;
+      // the heading's distance from where scrollToHeading would land it (same maths as smoothScroll)
+      const containerTop = scroller.dom === document.body ? 0 : scroller.dom.getBoundingClientRect().top;
+      const offset = heading.dom.getBoundingClientRect().top - containerTop - ($topbarHeight() || 0 + 10);
+      if (offset < -1) {
+        // partway through a section: back to its heading
+        scrollToHeading(activeHeading);
+      } else if (activeHeading > 0) {
+        // at the heading: the one before
+        scrollToHeading(activeHeading - 1);
+      }
+      // otherwise we're above the first heading: nothing to go back to
     };
     const show = () => {
       $triggerIsShown(true);
